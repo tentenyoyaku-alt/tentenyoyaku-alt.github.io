@@ -441,8 +441,33 @@ var IMG = {
   function li(list) { return list.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join(''); }
   function qa(q, a) { return '<details><summary>' + esc(q) + '</summary><p class="a">' + a + '</p></details>'; }
 
+  /** 開催時間の要点（2026-12-07・Index.html の timeSummary と同じ中身＝直す時は両方） */
+  function timeSummary(list) {
+    var WD = '日月火水木金土', by = {}, lines = [], notes = [];
+    (list || []).forEach(function (e) {
+      var p = String(e.date).split('-'), wd = new Date(+p[0], +p[1] - 1, +p[2]).getDay(), t = e.start_time + '〜' + e.end_time;
+      var g = by[wd] = by[wd] || { n: {}, last: {}, evs: [] };
+      g.n[t] = (g.n[t] || 0) + 1;
+      if (!g.last[t] || e.date > g.last[t]) g.last[t] = e.date;
+      g.evs.push({ date: String(e.date), label: (+p[1]) + '/' + (+p[2]) + '(' + WD.charAt(wd) + ')', s: e.start_time, e: e.end_time, t: t });
+    });
+    Object.keys(by).map(Number).sort(function (a, b) { return (a + 6) % 7 - (b + 6) % 7; }).forEach(function (wd) {
+      var g = by[wd], main = Object.keys(g.n).sort(function (a, b) { return (g.n[b] - g.n[a]) || (g.last[b] > g.last[a] ? 1 : -1); })[0];
+      var hit = lines.filter(function (l) { return l.time === main; })[0];
+      if (hit) hit.wds.push(wd); else lines.push({ time: main, wds: [wd] });
+      var ms = main.split('〜');
+      g.evs.forEach(function (x) {
+        if (x.t !== main) notes.push({ date: x.date, text: x.label + 'は' + (x.s === ms[0] ? x.e + 'まで' : x.e === ms[1] ? x.s + 'から' : x.s + '〜' + x.e) });
+      });
+    });
+    if (!lines.length || lines.length > 3) return { lines: [], note: '' };
+    notes.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    var note = !notes.length ? '' : notes.length > 3 ? '日によって時間が違う回があります（カレンダーでお確かめください）' : notes.map(function (n) { return n.text; }).join('・');
+    return { lines: lines.map(function (l) { return { days: lines.length === 1 ? '' : l.wds.map(function (d) { return WD.charAt(d); }).join('・') + '曜', time: l.time }; }), note: note };
+  }
+
   function render(d) {
-    var c = d.config, g = c.guide, ev = d.events || [], sc = d.schedule || [];
+    var c = d.config, g = c.guide, ev = d.events || [];
     UI.chrome(c);
     var home = c.webAppUrl;
     $('backTop').href = $('backBottom').href = home;
@@ -464,8 +489,10 @@ var IMG = {
       '<h3>お支払い</h3><p style="margin:0">' + esc(g.payment || '') + '</p>' +
       (g.onsite ? '<div class="onsite"><b>' + esc(g.onsite.who) + '</b>は、' + esc(g.onsite.plans.join('・')) + ' もあります。<br>' + esc(g.onsite.note) + '</div>' : '');
 
-    // 時間: サーバーが回ごとの実データからまとめた物（例 土曜 12:00〜19:00・日曜 10:00〜15:00）
-    var time = sc.length ? sc.map(function (s) { return (s.days ? esc(s.days) + ' ' : '') + '<span class="num">' + esc(s.time) + '</span>'; }).join('<br>')
+    // 時間: 回ごとの実データから曜日ごとに 1 つ（2026-12-07・予約ページの timeSummary と同じ。違う日は小さく添える）
+    var ts = timeSummary(ev);
+    var time = ts.lines.length ? ts.lines.map(function (s) { return (s.days ? esc(s.days) + ' ' : '') + '<span class="num">' + esc(s.time) + '</span>'; }).join('<br>') +
+        (ts.note ? '<div class="muted" style="font-size:13px;margin-top:4px">' + esc(ts.note) + '</div>' : '')
       : '開催日によって違います。予約ページのカレンダーでお確かめください。';
     $('timeBox').innerHTML = '<dl class="kv"><dt>時間</dt><dd>' + time + '<div class="muted" style="font-size:13px;margin-top:4px">開催日は予約ページのカレンダーでお確かめください</div></dd>' +
       '<dt>場所</dt><dd>' + esc(g.venue) + '<div style="margin-top:8px">' + UI.mapLink(g) + '</div></dd>' +
