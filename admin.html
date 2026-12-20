@@ -1073,8 +1073,8 @@ var UI = {
     closePanels();
     // 予約がある回は日付・時間を変えられない（お客様に知らせが届かないため。サーバーも断る・2026-10-28 見直し B1）
     var locked = !!(e && (e.confirmedSeats || e.heldSeats)), lk = locked ? ' disabled' : '';
-    // 料金は入場料込み（フリータイム 3,000円＋入場料 1,000円。ユーザー決定 2026-10-27・規約と同じ）
-    var v = e || { title: 'テントサウナ（フリータイム）', date: '', start_time: '10:00', end_time: '12:00', capacity: 6, price: 4000, description: 'フリータイム 3,000円＋入場料 1,000円' };
+    // 料金は入場料込み（フリータイム 4,000円＋入場料 1,000円。ユーザー決定 2026-12-07・1/9 の回から・規約と同じ）
+    var v = e || { title: 'テントサウナ（フリータイム）', date: '', start_time: '10:00', end_time: '12:00', capacity: 6, price: 5000, description: 'フリータイム 4,000円＋入場料 1,000円' };
     var f = function (id, label, input, hint, opt) {
       return '<div class="field" id="ff-' + id + '"><label for="f_' + id + '">' + label + (opt ? '<span class="opt">任意</span>' : '<span class="req">必須</span>') + '</label>' + input +
         (hint != null ? '<div class="hint" id="fh-' + id + '">' + hint + '</div>' : '') + '<div class="ferr" id="fe-' + id + '"></div></div>';
@@ -1088,7 +1088,7 @@ var UI = {
       '<div class="grid2">' + f('cap', '定員（人）', '<input id="f_cap" type="number" min="1" max="200" inputmode="numeric" value="' + esc(v.capacity) + '">') +
       f('price', '料金（1人あたり・円）', '<input id="f_price" type="number" min="100" inputmode="numeric" value="' + esc(v.price) + '">', '税込・入場料込み') + '</div>' +
       '<div class="meta" id="f_calc"></div>' +
-      f('desc', '補足（予約の入力画面と確認メールに表示）', '<input id="f_desc" maxlength="300" value="' + esc(v.description) + '">', '例: フリータイム 3,000円＋入場料 1,000円', true) +
+      f('desc', '補足（予約の入力画面と確認メールに表示）', '<input id="f_desc" maxlength="300" value="' + esc(v.description) + '">', '例: フリータイム 4,000円＋入場料 1,000円', true) +
       (e && e.confirmedSeats ? '<div class="notice info">すでに ' + e.confirmedSeats + '名の予約があります。料金を変えても、予約済みの人の金額は変わりません。定員は予約済み・支払い待ちの人数より少なくできません。</div>' : '') +
       (e && e.status === 'PUBLISHED' ? '<div class="notice info">公開中の回です。保存すると、すぐ予約画面に反映されます。</div>' : '') +
       '<div class="btns"><button type="button" class="btn" id="f_save">' + (e ? '変更を保存' : '保存（未公開）') + '</button><button type="button" class="btn ghost" id="f_close">閉じる</button></div><div id="f_msg"></div></div>';
