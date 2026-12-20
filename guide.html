@@ -480,7 +480,7 @@ var IMG = {
     }).join('');
     $('flow').innerHTML = li(g.flow || []);
 
-    // 料金: 予約ページで予約できる回の料金（実データ）。補足（フリータイム 3,000円＋入場料 1,000円）は開催回の補足から
+    // 料金: 予約ページで予約できる回の料金（実データ）。補足（例: フリータイム 4,000円＋入場料 1,000円）は開催回の補足から
     var prices = ev.map(function (e) { return e.price; }), minP = Math.min.apply(null, prices), maxP = Math.max.apply(null, prices);
     var desc = (ev.filter(function (e) { return e.description; })[0] || {}).description || '';
     $('priceBox').innerHTML = (ev.length ? '<div class="price-main"><div>フリータイム（開催時間の中は出入り自由）</div><div class="p num">1名 ' + yen(minP) + (maxP > minP ? '〜' : '') +
