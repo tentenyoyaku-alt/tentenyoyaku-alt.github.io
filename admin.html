@@ -819,7 +819,7 @@ var UI = {
         (S.events.length ? S.events.map(function (e) {
           return '<div class="evcard" id="ev-' + esc(e.id) + '"><div class="ev-h"><span class="d">' + esc(e.dateLabel) + '</span><span class="t num">' + esc(e.start_time) + '〜' + esc(e.end_time) + '</span>' + evChip(e.status) + '</div>' +
             '<div class="meta">' + esc(e.title) + '・<span style="white-space:nowrap">1人あたり ' + yen(e.price) + '（入場料込み）</span>' + (e.description ? '<br>補足: ' + esc(e.description) : '') + '</div>' +
-            (e.status !== 'CANCELLED' ? seatHtml(e, false) + arrivalsHtml(e) : '<div class="meta">中止の理由: ' + esc(e.cancelReason) + (e.toRefund ? '・<b>返金待ち ' + e.toRefund + '件</b>' : '') + '</div>') +
+            (e.status !== 'CANCELLED' ? seatHtml(e, e.date <= todayJst()) + arrivalsHtml(e) : '<div class="meta">中止の理由: ' + esc(e.cancelReason) + (e.toRefund ? '・<b>返金待ち ' + e.toRefund + '件</b>' : '') + '</div>') +
             (master ? '<div class="btns">' +
               (e.status === 'DRAFT' ? '<button type="button" class="btn small" data-pub="' + esc(e.id) + '">内容を確認して公開</button>' : '') +
               (e.status === 'PUBLISHED' ? '<button type="button" class="btn ghost small" data-unpub="' + esc(e.id) + '">未公開に戻す</button>' : '') +
@@ -1283,6 +1283,13 @@ var UI = {
         var active = rows.filter(function (r) { return r.status === 'CONFIRMED' || r.status === 'CANCEL_REQUESTED'; });
         var ppl = active.reduce(function (n, r) { return n + Number(r.party_size); }, 0);
         $('resSum').innerHTML = (all ? '全部の回からの検索結果 ' : '') + rows.length + '件（うち確定・申請中 ' + active.length + '組・' + ppl + '名）';
+        // 当日と過去の回は、受付した人数の合計も出す（2026-12-23 ユーザー依頼）
+        var ev = S.events.filter(function (e) { return e.id === $('resEv').value; })[0];
+        if (!all && ppl && ev && ev.date <= todayJst()) {
+          var came = active.filter(function (r) { return r.checked_in; });
+          var cp = came.reduce(function (n, r) { return n + Number(r.party_size); }, 0);
+          $('resSum').innerHTML += '<br><b class="num">受付済 ' + cp + ' / ' + ppl + '名</b>（' + active.length + '組中 ' + came.length + '組）・未受付 ' + (ppl - cp) + '名';
+        }
         $('resList').innerHTML = rows.map(function (r) { return resRow(r, resActions(r)); }).join('') || '<p class="meta">予約はありません</p>';
         // 操作のあとは同じ表示（この回／全部の回の検索）を読み直す
         bindResActions($('resList'), function () { if (allMode) $('qAll').onclick(); else byEvent(); });
