@@ -736,6 +736,21 @@ var UI = {
   function loadEvents(includePast) {
     return admin('api_adminListEvents', !!includePast).then(function (res) { if (res.ok) S.events = res.data; return res; });
   }
+  /** 期間の絞り込み（2026-12-23 ユーザー依頼・過去の回が溜まるため）: ''＝今日・これから／'past'＝過去すべて／'2026-12'＝その月の終わった回（新しい順） */
+  function inPeriod(p) {
+    var t = todayJst();
+    return p ? S.events.filter(function (e) { return e.date < t && (p === 'past' || e.date.slice(0, 7) === p); }).reverse()
+      : S.events.filter(function (e) { return e.date >= t; });
+  }
+  function periodSelect(id, p) {
+    var ps = [''], n = {}, past = inPeriod('past');
+    past.forEach(function (e) { var m = e.date.slice(0, 7); if (!n[m]) { n[m] = 0; ps.push(m); } n[m]++; });
+    if (past.length) ps.push('past');
+    return '<select id="' + id + '" aria-label="期間">' + ps.map(function (k) {
+      return '<option value="' + k + '"' + (k === p ? ' selected' : '') + '>' + (!k ? '今日・これからの回' : k === 'past' ? '過去の回すべて（' + past.length + '回）' :
+        k.slice(0, 4) + '年' + Number(k.slice(5)) + '月の過去の回（' + n[k] + '回）') + '</option>';
+    }).join('') + '</select>';
+  }
   function eventSelect(id, list, selected) {
     var today = todayJst();
     return '<select id="' + id + '">' + list.map(function (e) {
@@ -804,19 +819,20 @@ var UI = {
   }
 
   /* ---------- 開催回 ---------- */
-  function eventsTab(includePast) {
-    loadEvents(includePast).then(function (res) {
+  function eventsTab(includePast) { // includePast = 期間（inPeriod）
+    includePast = includePast || '';
+    loadEvents(true).then(function (res) {
       if (!res.ok) { $('main').innerHTML = notice(res); return; }
       var master = isMaster();
       var drafts = S.events.filter(function (e) { return e.status === 'DRAFT' && e.date >= todayJst(); }).length;
-      $('main').innerHTML = '<div class="row"><h1>開催回</h1><label class="check" style="font-size:13.5px"><input type="checkbox" id="past"' + (includePast ? ' checked' : '') + '> 過去の回も表示</label></div>' +
+      $('main').innerHTML = '<div class="row"><h1>開催回</h1><div>' + periodSelect('evPer', includePast) + '</div></div>' +
         (master ? '<div class="btns"><button type="button" class="btn" id="newEv">＋ 開催日を追加</button>' +
           (drafts ? '<button type="button" class="btn ghost" id="pubMany">未公開 ' + drafts + '件をまとめて公開</button>' : '') +
           '<button type="button" class="btn ghost small" id="tplBtn">ひな形（曜日ごとの時間）</button>' +
           '<span class="meta">日付はいくつでもまとめて選べます。「作ると同時に公開」を選ばなければ「未公開」で保存されます。</span></div>'
           : '<div class="notice info">開催回の作成・変更・公開・中止は主管理者だけができます。</div>') +
         '<div id="evForm"></div><div id="evMsg"></div>' +
-        (S.events.length ? S.events.map(function (e) {
+        (inPeriod(includePast).map(function (e) {
           return '<div class="evcard" id="ev-' + esc(e.id) + '"><div class="ev-h"><span class="d">' + esc(e.dateLabel) + '</span><span class="t num">' + esc(e.start_time) + '〜' + esc(e.end_time) + '</span>' + evChip(e.status) + '</div>' +
             '<div class="meta">' + esc(e.title) + '・<span style="white-space:nowrap">1人あたり ' + yen(e.price) + '（入場料込み）</span>' + (e.description ? '<br>補足: ' + esc(e.description) : '') + '</div>' +
             (e.status !== 'CANCELLED' ? seatHtml(e, e.date <= todayJst()) + arrivalsHtml(e) : '<div class="meta">中止の理由: ' + esc(e.cancelReason) + (e.toRefund ? '・<b>返金待ち ' + e.toRefund + '件</b>' : '') + '</div>') +
@@ -830,10 +846,10 @@ var UI = {
               '<span class="spacer"></span>' +
               (e.status !== 'CANCELLED' ? '<button type="button" class="btn danger-ghost small" data-cancel="' + esc(e.id) + '">開催中止…</button>' : '') +
               '</div><div id="pn-' + esc(e.id) + '"></div>' : '') + '</div>';
-        }).join('') : '<p class="meta">開催回はまだありません</p>');
-      $('past').onchange = function () { eventsTab($('past').checked); };
-      if ($('newEv')) $('newEv').onclick = function () { bulkPanel(null, includePast); };
-      if ($('pubMany')) $('pubMany').onclick = function () { publishManyPanel(includePast); };
+        }).join('') || '<p class="meta">この期間の開催回はありません</p>');
+      $('evPer').onchange = function () { eventsTab($('evPer').value); };
+      if ($('newEv')) $('newEv').onclick = function () { bulkPanel(null); };
+      if ($('pubMany')) $('pubMany').onclick = function () { publishManyPanel(); };
       if ($('tplBtn')) $('tplBtn').onclick = function () { templatePanel(); };
       var find = function (id) { return S.events.filter(function (e) { return e.id === id; })[0]; };
       each($('main'), 'data-edit', function (id) { eventForm(find(id), $('pn-' + id), includePast); });
@@ -842,7 +858,7 @@ var UI = {
         if (!confirm('未公開に戻すと、予約ページに出なくなり、新しい予約を受け付けなくなります（すでにある予約はそのままです）。')) return;
         busy(b); admin('api_adminSetEventPublished', id, false).then(function (r) { if (r.ok) { toast('未公開に戻しました'); eventsTab(includePast); } else { unbusy(b); toast(r.message, true); } });
       });
-      each($('main'), 'data-dup', function (id) { bulkPanel(find(id), includePast); });
+      each($('main'), 'data-dup', function (id) { bulkPanel(find(id)); });
       // 買い占めの疑いのとき: 支払われていない仮押さえをまとめて解除（支払い済みの人はそのまま確定）
       each($('main'), 'data-release', function (id, b) {
         if (!confirm('この回の「支払い待ち」（席をおさえたまま、まだ支払っていない予約）をすべて解除します。\n支払いの途中のお客様は、支払いのページが閉じて最初からやり直しになります（支払い済みの人はそのまま確定します）。')) return;
@@ -896,7 +912,7 @@ var UI = {
     return S.tpl && S.tpl.other ? { start: S.tpl.other.start, end: S.tpl.other.end } : { start: '10:00', end: '15:00' };
   }
   /** 日付をいくつでも選んで作る（新しい回・複製の両方）。src があれば内容を写す。予約・受付は写さない */
-  function bulkPanel(src, includePast) {
+  function bulkPanel(src) {
     loadTpl().then(function () {
       closePanels();
       var box = src ? $('pn-' + src.id) : $('evForm');
@@ -975,7 +991,7 @@ var UI = {
           if (!r.ok) { unbusy($('b_go')); $('b_msg').innerHTML = notice(r); return; }
           var sk = r.data.skipped;
           toast(r.data.created.length + '日分を作りました' + (pub ? '（公開中）' : '（未公開）') + (sk.length ? '・すでに回がある ' + sk.length + '日は作っていません' : ''));
-          eventsTab(includePast);
+          eventsTab();
         });
       };
       render();
@@ -1021,7 +1037,7 @@ var UI = {
     });
   }
   /** 未公開の回をまとめて公開（公開しない回はチェックを外す） */
-  function publishManyPanel(includePast) {
+  function publishManyPanel() {
     closePanels();
     var drafts = S.events.filter(function (e) { return e.status === 'DRAFT' && e.date >= todayJst(); });
     $('evForm').innerHTML = '<div class="panel"><h3>未公開の回をまとめて公開</h3>' +
@@ -1040,7 +1056,7 @@ var UI = {
         if (!r.ok) { unbusy($('pmGo')); $('pmMsg').innerHTML = notice(r); return; }
         var ng = r.data.filter(function (x) { return !x.ok; });
         toast((r.data.length - ng.length) + '件を公開しました' + (ng.length ? '・' + ng.length + '件は公開できませんでした（' + ng[0].message + '）' : ''), ng.length > 0);
-        eventsTab(includePast);
+        eventsTab();
       });
     };
     $('evForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1121,7 +1137,7 @@ var UI = {
         end_time: $('f_end').value, capacity: $('f_cap').value, price: $('f_price').value, description: $('f_desc').value }).then(function (r) {
         if (!r.ok) { unbusy($('f_save')); $('f_msg').innerHTML = notice(r); return; }
         toast(e ? '変更を保存しました' : '保存しました（未公開）。内容を確認してから公開してください');
-        eventsTab(!!includePast); // 「過去の回も表示」を保ったまま（見直し B34）
+        eventsTab(includePast); // 期間を保ったまま（見直し B34）
       });
     };
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1267,12 +1283,15 @@ var UI = {
   }
   function resTab(eventId) {
     loadEvents(true).then(function () {
-      var today = todayJst();
-      // 並びは「今日・これから（近い順）→ 過去（新しい順）」（受付の画面とそろえる・見直し B35）
-      var list = S.events.filter(function (e) { return e.date >= today; }).concat(S.events.filter(function (e) { return e.date < today; }).reverse());
-      var sel = eventId || (S.events.filter(function (e) { return e.date >= today && e.status !== 'CANCELLED'; })[0] || list[0] || {}).id;
-      if (!sel) { $('main').innerHTML = '<h1>予約一覧</h1><p class="meta">開催回がまだありません</p>'; return; }
-      $('main').innerHTML = '<h1>予約一覧</h1><div class="field"><label for="resEv">開催回</label>' + eventSelect('resEv', list, sel) + '</div>' +
+      // 期間（はじめは今日・これから。無ければいちばん新しい月）→ その中の回を選ぶ
+      var given = S.events.filter(function (e) { return e.id === eventId; })[0] || inPeriod('')[0] || inPeriod('past')[0];
+      var per = given && given.date < todayJst() ? given.date.slice(0, 7) : '';
+      var evSel = function (id) {
+        var l = inPeriod(per);
+        return eventSelect('resEv', l, id || (l.filter(function (e) { return e.status !== 'CANCELLED'; })[0] || l[0] || {}).id);
+      };
+      if (!given) { $('main').innerHTML = '<h1>予約一覧</h1><p class="meta">開催回がまだありません</p>'; return; }
+      $('main').innerHTML = '<h1>予約一覧</h1><div class="field"><label for="resPer">期間</label>' + periodSelect('resPer', per) + '</div><div class="field"><label for="resEv">開催回</label>' + evSel(eventId) + '</div>' +
         '<div class="field"><label for="q">名前・予約番号で絞り込み</label><div class="search"><input id="q" placeholder="例: 山田" autocomplete="off">' +
         '<button type="button" class="btn ghost small" id="qAll">全部の回から探す</button></div><div class="hint">入力すると、この回の中で絞り込みます。「全部の回から探す」は名前・フリガナ・予約番号・電話番号・メールアドレスの一部で、全部の回を探します。</div></div>' +
         '<div id="resSum" class="meta" style="margin:8px 0"></div>' + THEAD + '<div id="resList"></div>';
@@ -1302,8 +1321,14 @@ var UI = {
         });
         if (q && !n) $('resSum').innerHTML += '<br>「' + esc($('q').value) + '」は' + (allMode ? '検索結果の中にありません。' : 'この回にありません。「全部の回から探す」を試してください。');
       };
-      var byEvent = function () { $('resList').innerHTML = UI.loading(); admin('api_adminListReservations', $('resEv').value).then(function (r) { show(r, false); }); };
-      $('resEv').onchange = function () { $('q').value = ''; byEvent(); };
+      var byEvent = function () {
+        if (!$('resEv').value) { show({ ok: true, data: [] }, false); return; } // この期間に回が無い
+        var id = $('resEv').value; // 遅れて届いた前の回の一覧は出さない
+        $('resList').innerHTML = UI.loading(); admin('api_adminListReservations', id).then(function (r) { if ($('resEv') && $('resEv').value === id) show(r, false); });
+      };
+      var bindEv = function () { $('resEv').onchange = function () { $('q').value = ''; byEvent(); }; };
+      bindEv();
+      $('resPer').onchange = function () { per = $('resPer').value; $('resEv').outerHTML = evSel(); bindEv(); $('q').value = ''; byEvent(); };
       // 全部の回の検索のあとに文字を足しても、全部の回の結果のまま絞り込む（見直し B15）
       $('q').oninput = function () { show({ ok: true, data: rows }, allMode); };
       $('qAll').onclick = function () {
